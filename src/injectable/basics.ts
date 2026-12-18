@@ -195,6 +195,8 @@ const splitItem_ = (ntp: NumberToPrice) => {
             }
 
             if (splitted[0].length === 0) {
+                // Skipped runs were appended at different depths and can be out of order.
+                skipped = sortTotals_(skipped)
                 const selectedPrices = selected
                     .slice(Math.min(item.qty, selected.length))
                     .map(({ total }) => total)
