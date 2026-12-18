@@ -1,9 +1,11 @@
 import { addPrices, enrichItem, minusPrice } from './basics'
+import { proportionalPrice } from './rounding'
 import { documents } from './documents'
 import { order } from './order'
 import { cart as c, orderCart as oc } from './injectable/cart'
 
 const iCartOrder = { ap: addPrices,
+    proportion: proportionalPrice,
     ost: order.sales.total,
     mp: minusPrice,
     oss: order.sales.shipping,

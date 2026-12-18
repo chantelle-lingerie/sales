@@ -1,6 +1,11 @@
 import { TotalRO, QtyRO, PriceRO, ItemRO, ItemQtyRO } from '../readonlyInterfaces'
 
-export type NumberToPrice = (input: number) => number
+export type NumberToPrice = ((input: number) => number) & {
+    share?: (amount: number, part: number, whole: number, moneyWeights: boolean) => number
+}
+
+const share = (ntp: NumberToPrice, amount: number, part: number, whole: number, moneyWeights = false) =>
+    ntp.share ? ntp.share(amount, part, whole, moneyWeights) : ntp(amount * part / whole)
 
 export const addPrices = (ntp: NumberToPrice) =>
     (...prices: number[]) => prices.reduce((result, price) => ntp(result + price), 0)
@@ -28,7 +33,7 @@ export const divideTotal = (ntp: NumberToPrice) => {
     return <T extends TotalRO & QtyRO>(item: T) => {
         const result: { items: T[], sum: number } = { items: [], sum: 0 }
         for (let n = 0; n < item.qty; n++) {
-            const total = ntp(item.total * (n + 1) / item.qty)
+            const total = share(ntp, item.total, n + 1, item.qty)
             result.items.push({ ...item,
                 total: minusPrice_(total, result.sum),
                 qty: 1 })
@@ -74,7 +79,7 @@ export const takeItem = (ntp: {up: NumberToPrice, down: NumberToPrice}) =>
                         ...item,
                         ...item_,
                         qty: result.qty,
-                        total: numberToPrice(result.qty * item_.total / item_.qty) })
+                        total: share(numberToPrice, item_.total, result.qty, item_.qty) })
                     result.qty = 0
                 }
             }
@@ -122,7 +127,7 @@ export const spreadAdjustment = (ntp: NumberToPrice) =>
 
                     const result: { qty: number, acc: number, items: T[] } = { qty: 0, acc: 0, items: [] }
                     for (const item of sorted) {
-                        const acc_ = ntp(rest * (result.qty + item.qty) / qty)
+                        const acc_ = share(ntp, rest, result.qty + item.qty, qty)
                         result.items.push({ ...item, total: minusPrice_(acc_, result.acc) })
                         result.acc = acc_
                         result.qty += item.qty
@@ -135,7 +140,7 @@ export const spreadAdjustment = (ntp: NumberToPrice) =>
             const sorted = sortTotals_(totalItems)
             const result: { total: number, acc: number, items: T[] } = { total: 0, acc: 0, items: [] }
             for (const item of sorted) {
-                const acc_ = ntp(amount * addPrices_(result.total, item.total) / total)
+                const acc_ = share(ntp, amount, addPrices_(result.total, item.total), total, true)
                 result.items.push({ ...item, total: minusPrice_(addPrices_(item.total, acc_), result.acc) })
                 result.acc = acc_
                 result.total = addPrices_(result.total, item.total)
@@ -165,7 +170,7 @@ export const spreadAdjustment = (ntp: NumberToPrice) =>
         const sorted = sortTotals_(totalItems)
         const result: { total: number, acc: number, items: T[] } = { total: 0, acc: 0, items: [] }
         for (const item of sorted) {
-            const acc_ = ntp(amount * addPrices_(result.total, item.total) / total)
+            const acc_ = share(ntp, amount, addPrices_(result.total, item.total), total, true)
             result.items.push({ ...item, total: minusPrice_(addPrices_(item.total, result.acc), acc_) })
             result.acc = acc_
             result.total = addPrices_(result.total, item.total)

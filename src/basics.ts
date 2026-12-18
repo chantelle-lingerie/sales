@@ -1,9 +1,6 @@
 import { ItemRO } from './readonlyInterfaces'
 import * as i from './injectable/basics'
-
-const numberToPriceUpDown_ = {
-    up: (price: number) => Number.parseFloat(price.toFixed(2)),
-    down: (price: number) => Number.parseFloat((Math.ceil(price * 100 - .5) / 100).toFixed(2)) }
+import { numberToPriceUpDown_ } from './rounding'
 
 const numberToPrice_ = numberToPriceUpDown_.up
 
