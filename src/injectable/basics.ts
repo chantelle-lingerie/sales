@@ -101,10 +101,19 @@ export const spreadAdjustment = (ntp: NumberToPrice) =>
         amount: number,
         items: R<T>
     ) => {
-        if (amount == 0 || items.length === 0) return { amount, items, next: () => items }
-
         const addPrices_ = addPrices(ntp)
         const minusPrice_ = minusPrice(ntp)
+        // next() may have returned rows outside the ordinary price bounds.
+        // Move their excess back into the adjustment before applying it again.
+        const priceOf = itemPrice(ntp)
+        if (items.some(row => row.total < 0 || row.total > priceOf(row))) {
+            items = items.map(row => {
+                const total = Math.max(0, Math.min(row.total, priceOf(row)))
+                amount = addPrices_(amount, minusPrice_(row.total, total))
+                return { ...row, total }
+            })
+        }
+        if (amount === 0 || items.length === 0) return { amount, items, next: () => items }
         const sortTotals_ = <T extends TotalRO>(items: R<T>) => [...items]
             .sort(({ total: a }, { total: b }) => minusPrice_(b, a))
         const itemDiscount_ = itemDiscount(ntp)
@@ -147,15 +156,20 @@ export const spreadAdjustment = (ntp: NumberToPrice) =>
         if (rest > 0) {
             const itemPrice_ = itemPrice(ntp)
             const next = () => {
-                const invSum = items.reduce((acc, item) => acc + 1 / itemPrice_(item), 0)
                 const sorted = [...items]
                     .sort((a, b) => itemPrice_(a) - itemPrice_(b))
+                // Avoid inverse zero. Use units only when the entire basket is free.
+                const priced = sorted.some(row => itemPrice_(row) > 0)
+                const weight = (row: T) => priced
+                    ? (itemPrice_(row) > 0 ? 1 / itemPrice_(row) : 0)
+                    : row.qty
+                const invSum = sorted.reduce((acc, row) => acc + weight(row), 0)
                 const result: { invTotal: number, acc: number, items: T[] } = { invTotal: 0, acc: 0, items: [] }
                 for (const item of sorted) {
-                    const acc_ = ntp(rest * (result.invTotal + 1 / itemPrice_(item)) / invSum)
+                    const acc_ = ntp(rest * (result.invTotal + weight(item)) / invSum)
                     result.items.push({ ...item, total: minusPrice_(addPrices_(itemPrice_(item), acc_), result.acc) })
                     result.acc = acc_
-                    result.invTotal += 1 / itemPrice_(item)
+                    result.invTotal += weight(item)
                 }
                 return result.items
             }
