@@ -60,6 +60,22 @@ export const order = {
         R extends ItemsRO<I>,
         T extends OrderRO<R & ShippingRO & TotalRO>
     >(order: T) => {
+        // Repricing the retained basket can move a promotion across SKUs.
+        // Keep document-level fees. If a line delta is impossible for this SKU,
+        // fall back to the requested units from its own open balance.
+        const allocate = <V extends ItemQT_>(lines: V[], pool: I[], cheapest: boolean) => {
+            const limits = new Map<string, number>()
+            for (const row of pool) limits.set(row.id, injectable.ap(limits.get(row.id) || 0, row.total))
+            const invalid = new Set<string>()
+            for (const row of lines) {
+                const remaining = injectable.mp(limits.get(row.id) || 0, row.total)
+                if (row.total < 0 || remaining < 0) invalid.add(row.id)
+                limits.set(row.id, remaining)
+            }
+            if (!invalid.size) return lines
+            const replaced = injectable.ti(cheapest)(pool, lines.filter(row => invalid.has(row.id)))
+            return [...lines.filter(row => !invalid.has(row.id)), ...replaced]
+        }
         const invoice = <D extends CartRO<S>>(invoice: D) => {
             const shipping = injectable.ap(sales_.shipping(injectable)(order).ir, Math.min(invoice.shipping, sales_.shipping(injectable)(order).ci))
             const items = [...sales_.items(injectable.dim)<I, R, T>(order).ir, ...injectable.ti(false)(sales_.items(injectable.dim)<I, R, T>(order).ci, invoice.items)]
@@ -80,14 +96,16 @@ export const order = {
                 const invoice_ = {
                     ...invoice,
                     shipping: shipping_,
-                    items: injectable.dim<ItemQT_, ItemsRO<ItemQT_>, U, ItemsRO<U>>([{ items }], [{ items: totals }]),
+                    items: allocate(injectable.dim<ItemQT_, ItemsRO<ItemQT_>, U, ItemsRO<U>>(
+                        [{ items }], [{ items: totals }]), sales_.items(injectable.dim)<I, R, T>(order).ci, false),
                     total: total_ }
                 const order_ = { ...order, invoiced: [...order.invoiced, invoice_] }
                 const invoiceTotal = injectable.iiq(order_).ci
                     .filter(({ qty }) => qty !== 0)
                     .length > 0
                         ? total_
-                        : injectable.ap(total_, injectable.it(order_).ci)
+                        : Math.max(0, injectable.mp(injectable.ap(total_, injectable.it(order_).ci),
+                            injectable.mp(sales_.shipping(injectable)(order).ci, shipping_)))
                 return { ...invoice_, total: invoiceTotal }
             }
             return { ...invoice, shipping, items, total }
@@ -109,7 +127,8 @@ export const order = {
                         .map(item => ({ ...item, qty: 0 }))
                 const items_ = injectable.dim<ItemQT_, ItemsRO<ItemQT_>, U, ItemsRO<U>>([{ items }], [{ items: totals }])
                 const total_ = Math.max(0, Math.min(sales_.total(injectable)(order).ci, injectable.mp(injectable.ap(total, shipping_), injectable.ap(shipping, injectable.dt(totals)))))
-                return { ...cancel, shipping: shipping_, items: items_, total: total_ }
+                return { ...cancel, shipping: shipping_,
+                    items: allocate(items_, sales_.items(injectable.dim)<I, R, T>(order).ci, true), total: total_ }
             }
             return { ...cancel, shipping, items, total }
         }
@@ -120,12 +139,12 @@ export const order = {
                 [{ items: injectable.ti(true)(sales_.items(injectable.dim)<I, R, T>(order).ir, refund.items) }])
             const total = <U extends S & TotalRO, V extends D & CartTotalsRO<U>>(cart: V) => {
                 const shipping = injectable.mp(sales_.shipping(injectable)(order).cr, cart.shipping)
-                // TODO: Prove, that we don't need to check "extra refund" per items, like in cancelation/invoice case
                 const items = injectable.dim<U, V, U, V>([{ ...cart, items: sales_.items(injectable.dim)(order).cr }], [cart])
                 const total = injectable.mp(sales_.total(injectable)(order).cr, cart.total)
                 const shipping_ = Math.max(0, Math.min(sales_.shipping(injectable)(order).ir, shipping))
                 const total_ = Math.max(0, Math.min(sales_.total(injectable)(order).ir, injectable.mp(injectable.ap(total, shipping_), shipping)))
-                return { ...refund, shipping: shipping_, items, total: total_ }
+                return { ...refund, shipping: shipping_,
+                    items: allocate(items, sales_.items(injectable.dim)<I, R, T>(order).ir, true), total: total_ }
             }
             return { ...refund, shipping, items, total }
         }
