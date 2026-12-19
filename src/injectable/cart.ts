@@ -20,6 +20,7 @@ export const cart = {
         oss: ReturnType<typeof order.sales.shipping>,
         dt: ReturnType<typeof documents.total>,
         osi: ReturnType<typeof order.sales.items>,
+        proportion?: (net: number, subtotal: number, basis: number) => number,
     }) => <
         V extends CartItemRO & TotalRO,
         T extends OrderRO<CartTotalsRO<V>>
@@ -27,14 +28,14 @@ export const cart = {
         <S extends CartRO<V>>(request: S) => {
             const shipping = Math.min(request.shipping, injectable.oss(order).cr)
             const subtotal = injectable.dt(request.items)
-            const total = Math.min(
-                injectable.ap(subtotal, shipping),
-                injectable.ap(injectable.ost(order).cr),
-                injectable.ap(shipping,  injectable.mp(
-                    injectable.ost(order).cr,
-                    injectable.oss(order).cr)
-                        * subtotal
-                        / injectable.dt(injectable.osi(order).cr)))
+            const available = injectable.ost(order).cr
+            const basis = injectable.dt(injectable.osi(order).cr)
+            const net = Math.max(0, injectable.mp(available, injectable.oss(order).cr))
+            // A gift or a delivery-only balance has no merchandise to apportion.
+            const goods = basis === 0 ? 0 : injectable.proportion
+                ? injectable.proportion(net, subtotal, basis)
+                : injectable.ap(net * subtotal / basis)
+            const total = Math.min(injectable.ap(subtotal, shipping), available, injectable.ap(shipping, goods))
             return { ...request, shipping, items: request.items, total }
         } }
 
@@ -45,6 +46,7 @@ export const orderCart = (injectable: {
     oss: ReturnType<typeof order.sales.shipping>,
     dt: ReturnType<typeof documents.total>,
     osi: ReturnType<typeof order.sales.items>,
+    proportion?: (net: number, subtotal: number, basis: number) => number,
     ot: ReturnType<typeof order.total>,
 }) => <
     S extends CartItemRO,
