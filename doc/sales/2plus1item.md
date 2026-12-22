@@ -98,6 +98,61 @@ As a result each item considered as discounted: 10€ - 9/3€ = **7€**
 the refund amount should be <span style="color:green">**1€**</span>
 (promotion cancellation on refund) to be able to invoice the rest.
 
+### The order #3
+- **Items:**
+  - Item A:
+    - price: 5€
+    - quantity: 1
+    - row total: 1€ ("2 + 1" promotion applied)
+  - Item B:
+    - price: 10€
+    - quantity: 3
+    - row total: 30€
+- **Subtotal:** 31€ = 1€ + 30€
+- **Shipping:** 0€
+- **Total:** 31€
+
+### ![#d70308](https://via.placeholder.com/15/d70308/000000.png?text=+) <span style="color:red">Refund without fee invoice</span>
+- **Invoice three items B:** invoice amount is **21€** = 2 * 10€ + 1€
+  (alone in the cart, item B gets the promotion; 9€ of the item B row total stays not invoiced)
+- **Refund three items B:** refunded amount is **21€** (limited by the invoiced amount),
+  but the item B row total is <span style="color:red">**30€**</span>:
+  `invariants.items.total` gives <span style="color:red">**-9€**</span> for item B (invoiced and not refunded)
+- **Invoice item A:** invoice amount is **10€** (the last invoice takes the rest of the order)
+- **Refund with no items** (adjustment): refunded amount is **5€**
+
+**Balance:** **5€** = 21€ - 21€ + 10€ - 5€ (correct, but the item B invariant is broken)
+
+### ![#fba321](https://via.placeholder.com/15/fba321/000000.png?text=+) <span style="color:orange">**Spreading discount calculation**</span>
+The discount stays where it is in the order: on item A.
+- **Invoice three items B:** invoice amount is <span style="color:orange">**30€**</span> = 3 * 10€
+- **Fee invoice:** **0€**, nothing to invoice (the refund doesn't exceed the invoiced amount)
+- **Refund three items B:** refunded amount is <span style="color:orange">**30€**</span>
+- **Invoice item A:** invoice amount is <span style="color:orange">**1€**</span> (discounted row total from the order)
+
+**Result:** User gets item A with the <span style="color:orange">**discounted**</span> price
+
+**Balance:** <span style="color:orange">**1€**</span> = 30€ + 0€ - 30€ + 1€ (all invariants are non-negative)
+
+### ![#008118](https://via.placeholder.com/15/008118/000000.png?text=+) <span style="color:green">**Promotional calculation with fee invoice**</span>
+- **Invoice three items B:** invoice amount is <span style="color:green">**21€**</span> = 2 * 10€ + 1€
+- **Fee invoice** (promotion cancellation): invoice amount is <span style="color:green">**5€**</span>
+  = 26€ (refund for the cart with item A only: 31€ - 5€) - 21€ (invoiced);
+  item B row total is **9€** with quantity 0 (the not invoiced part of the item B row)
+- **Refund three items B:** refunded amount is <span style="color:green">**26€**</span> (includes the fee invoice),
+  item B row total is **30€** (as in the order)
+- **Invoice item A:** invoice amount is <span style="color:green">**5€**</span> (no promotion for one item),
+  item A row total is **1€** (as in the order)
+
+**Result:** User gets item A <span style="color:green">**without**</span> discount, all invariants are non-negative
+
+**Balance:** <span style="color:green">**5€**</span> = 21€ + 5€ - 26€ + 5€ (no discount)
+
+**Note:** The library can't create the fee invoice today (an invoice with no items gives 0€),
+the test builds it from the public API. The alternative is the refund operation, which gives 2 documents:
+the fee invoice and the refund, which includes it. This is a breaking change of the public API,
+see the TODO about "extra refund" per items in [order.total](../../src/injectable/order.ts).
+
 - [**Back to business scenarios**](./business.md)
 - [Discount on shipping costs](./shipping.md)
 - [Discount on subtotal](./subtotal.md)
