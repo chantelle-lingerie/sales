@@ -46,6 +46,10 @@ orderCart: <
 So, with the `orderCart` initialized by the order, we have 3 functions easy to use:
 `invoice()`, `refund()` and `cancel()` - to create the "sales document".
 
+**Note:** the "order cart" spreads the discount proportionally to the items totals,
+so it needs a non-zero total of the remaining (not canceled and not refunded) items, otherwise the result is `NaN`.
+For shipping-only documents or items with zero total use `cart.basic` (or your own cart) with [order.total](./order.md#ordertotal).
+
 ### Read more
 - [README home](../README.md)
 - [Order model](./model.md)
