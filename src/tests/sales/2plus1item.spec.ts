@@ -195,10 +195,13 @@ describe('2 + 1: every 3rd cheapest product discounted', () => {
                 const total = invariants.total(order)
                 const itemsTotal = invariants.items.total(order)
                 const itemsQty = invariants.items.qty(order)
-                for (const value of [total.ci, total.ir,
-                    ...[...itemsTotal.ci, ...itemsTotal.ir].map(({ total }) => total),
-                    ...[...itemsQty.ci, ...itemsQty.ir].map(({ qty }) => qty)]) {
-                    expect(value).toBeGreaterThanOrEqual(0) } }
+                // named values: a failure shows which invariant is negative, e.g. "b total IR: -9"
+                const values: [string, number][] = [['total CI', total.ci], ['total IR', total.ir],
+                    ...itemsTotal.ci.map(({ id, total }): [string, number] => [`${id} total CI`, total]),
+                    ...itemsTotal.ir.map(({ id, total }): [string, number] => [`${id} total IR`, total]),
+                    ...itemsQty.ci.map(({ id, qty }): [string, number] => [`${id} qty CI`, qty]),
+                    ...itemsQty.ir.map(({ id, qty }): [string, number] => [`${id} qty IR`, qty])]
+                expect(values.filter(([, value]) => value < 0).map(([name, value]) => `${name}: ${value}`)).toEqual([]) }
             // Fee invoice for the promotion cancellation, built manually with the public API:
             // an invoice with no items gives 0, so the library can't create this document today.
             // Alternative (breaking change of the public API): the refund operation itself returns
@@ -207,13 +210,14 @@ describe('2 + 1: every 3rd cheapest product discounted', () => {
             const feeInvoice = <T extends Order<Cart<CartItem & Total> & Total>>(state: T, refundCart: Total) => {
                 const sales = o.sales.total(state)
                 // T(r) = T(CR) - T(Cart) exceeds IR: the fee is the part of the refund, which was not invoiced
+                // (this order has no shipping, so the shipping terms of the refund total are left out)
                 const fee = minusPrice(minusPrice(sales.cr, refundCart.total), sales.ir)
                 // fee lines: not invoiced amounts of items without quantity left to invoice
                 const totalCI = invariants.items.total(state).ci
                 const qtyCI = invariants.items.qty(state).ci
                 return {
                     shipping: 0,
-                    items: order.items
+                    items: state.items
                         .map(item => ({ ...item, qty: 0, total: totalCI.find(({ id }) => id === item.id)?.total ?? 0 }))
                         .filter(({ id, total }) => total !== 0 && qtyCI.find(item => item.id === id)?.qty === 0),
                     total: fee } }

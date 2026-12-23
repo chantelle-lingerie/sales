@@ -138,7 +138,8 @@ The discount stays where it is in the order: on item A.
 - **Invoice three items B:** invoice amount is <span style="color:green">**21€**</span> = 2 * 10€ + 1€
 - **Fee invoice** (promotion cancellation): invoice amount is <span style="color:green">**5€**</span>
   = 26€ (refund for the cart with item A only: 31€ - 5€) - 21€ (invoiced);
-  item B row total is **9€** with quantity 0 (the not invoiced part of the item B row)
+  item B row total is **9€** with quantity 0 (the not invoiced part of the item B row),
+  and -4€ stays on the document level (the item A discount: the invoice of item A charges it back as +4€)
 - **Refund three items B:** refunded amount is <span style="color:green">**26€**</span> (includes the fee invoice),
   item B row total is **30€** (as in the order)
 - **Invoice item A:** invoice amount is <span style="color:green">**5€**</span> (no promotion for one item),
@@ -149,8 +150,8 @@ The discount stays where it is in the order: on item A.
 **Balance:** <span style="color:green">**5€**</span> = 21€ + 5€ - 26€ + 5€ (no discount)
 
 **Note:** The library can't create the fee invoice today (an invoice with no items gives 0€),
-the test builds it from the public API. The alternative is the refund operation, which gives 2 documents:
-the fee invoice and the refund, which includes it. This is a breaking change of the public API,
+the test builds it from the public API (for this order without shipping costs).
+The alternative is the refund operation, which gives 2 documents: the fee invoice and the refund, which includes it. This is a breaking change of the public API,
 see the TODO about "extra refund" per items in [order.total](../../src/injectable/order.ts).
 
 - [**Back to business scenarios**](./business.md)
